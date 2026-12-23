@@ -1,13 +1,16 @@
 {
   "name": "ultratech-backend",
   "version": "1.0.0",
-  "description": "Ultra Tech developer workspace API: auth, projects, tasks, snippets, encrypted secrets, webhook bins, API keys and dev tools. Zero dependencies.",
+  "description": "Ultra Tech developer workspace API",
   "main": "server.js",
   "engines": { "node": ">=22.5" },
   "scripts": {
     "start": "node --no-warnings server.js",
     "dev": "node --no-warnings --watch server.js",
     "test": "node --no-warnings test/api.test.js"
+  },
+  "dependencies": {
+    "libsql": "^0.5.0"
   },
   "license": "MIT"
 }
