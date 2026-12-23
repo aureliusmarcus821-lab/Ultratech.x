@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0f1c">
+<title>Ultra Tech</title>
+<style>
+:root{--bg:#0a0f1c;--card:#111a2e;--field:#0a0f1c;--text:#eef2fb;--muted:#a3b3d1;--line:#2a3a5c;--acc:#22d3ee;--accT:#22d3ee;--btn:#22d3ee;--btnT:#04121a;--bad:#ff9aa2;--ok:#7be0a8}
+:root.light{--bg:#f3f6fb;--card:#fff;--field:#f7f9fd;--text:#0b1426;--muted:#4a5a78;--line:#cdd7ea;--acc:#0e7490;--accT:#0e7490;--btn:#0e7490;--btnT:#fff;--bad:#b4232f;--ok:#17703f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,sans-serif}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;margin:0}h1{font-size:34px;line-height:1.1}h2{font-size:24px}h3{font-size:16px}
+p{margin:0}.muted{color:var(--muted)}.small{font-size:13px}.err{color:var(--bad)}.good{color:var(--ok)}
+button,input,select,textarea{font:inherit;color:var(--text)}
+input,select,textarea{width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field)}
+textarea{padding:10px 12px;min-height:90px;font-family:ui-monospace,monospace;font-size:14px}
+label{display:block;font-size:14px;font-weight:500;margin:12px 0 6px}
+button{cursor:pointer;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent}
+button.pri{background:var(--btn);color:var(--btnT);border:0;font-weight:600}button.danger{color:var(--bad)}button.sm{min-height:36px;padding:0 12px;font-size:14px}
+button.link{border:0;background:none;color:var(--accT);text-decoration:underline;padding:0;min-height:44px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.auth{min-height:100vh;display:grid;place-items:center;padding:24px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.auth .card{width:100%;max-width:420px;padding:32px}.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.12em;font-family:"Space Grotesk",system-ui}
+.app{display:flex;min-height:100vh;flex-wrap:wrap}.side{width:230px;padding:20px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.side button{text-align:left;border:0}.side button.on{background:var(--card);color:var(--accT);font-weight:600}.main{flex:1 1 560px;min-width:0;padding:28px 24px 60px;max-width:1100px}
+@media(max-width:800px){.side{width:100%;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.side .brand{display:none}.side button{white-space:nowrap}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.stat b{display:block;font-size:30px;font-family:"Space Grotesk"}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row.sp{justify-content:space-between}.stack{display:flex;flex-direction:column;gap:14px}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--field)}
+pre,code{font-family:ui-monospace,monospace;font-size:13px}pre{margin:8px 0 0;padding:10px;border-radius:8px;background:var(--bg);overflow:auto;max-height:240px;white-space:pre-wrap;word-break:break-word}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:99px;padding:0 8px;margin-right:4px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:10px;display:none;max-width:90vw;z-index:9}
+.k{word-break:break-all;font-family:ui-monospace,monospace;font-size:13px}
+</style>
+</head>
+<body>
+<div id="root"></div><div id="toast" role="status"></div>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get() { try { return JSON.parse(localStorage.getItem('ut') || 'null'); } catch { return null; } }, set(v) { try { v ? localStorage.setItem('ut', JSON.stringify(v)) : localStorage.removeItem('ut'); } catch {} } };
+try { if (localStorage.getItem('ut-theme') === 'light') document.documentElement.classList.add('light'); } catch {}
+const S = { view: 'overview', auth: 'signin', user: null, project: null, otp: false, msg: '' };
+
+function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.style.color = bad ? 'var(--bad)' : 'var(--text)'; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3500); }
+async function api(p, m = 'GET', b, raw) {
+  const t = store.get();
+  const r = await fetch(p, { method: m, headers: { 'content-type': 'application/json', ...(t ? { authorization: 'Bearer ' + t.accessToken } : {}) }, body: b ? JSON.stringify(b) : undefined });
+  if (r.status === 401 && t && t.refreshToken && !p.startsWith('/api/auth/')) {
+    const rr = await fetch('/api/auth/refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: t.refreshToken }) });
+    if (rr.ok) { store.set(await rr.json()); return api(p, m, b, raw); }
+    store.set(null); S.user = null; render(); throw new Error('Session expired. Sign in again.');
+  }
+  if (raw && r.ok) return r.text();
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Request failed'); e.data = j; throw e; }
+  return j;
+}
+const copy = (t) => navigator.clipboard.writeText(t).then(() => toast('Copied'), () => toast('Copy failed', true));
+const fmt = (d) => d ? new Date(d.includes('T') ? d : d.replace(' ', 'T') + 'Z').toLocaleString() : '';
+const logo = '<svg width="30" height="30" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 2 32 10v16L18 34 4 26V10z" fill="none" stroke="var(--acc)" stroke-width="2.5"/><path d="M12 12v8a6 6 0 0 0 12 0v-8" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round"/></svg>';
+const themeBtn = () => `<button class="sm" data-act="theme">${document.documentElement.classList.contains('light') ? 'Dark theme' : 'Light theme'}</button>`;
+
+/* ---------------- auth screens ---------------- */
+function authView() {
+  const m = S.auth;
+  const T = { signin: ['Welcome back.', 'Sign in to continue to Ultra Tech.', 'Sign in →'], create: ['Get started.', 'Create your Ultra Tech account.', 'Create account →'],
+    forgot: ['Reset password.', 'Enter your email and we will send a reset link.', 'Send reset link →'], reset: ['Choose a new password.', 'Use at least 10 characters.', 'Set password →'] }[m];
+  return `<main class="auth"><div class="card"><div class="row sp"><div class="brand">${logo}ULTRA TECH</div>${themeBtn()}</div>
+  <h1 style="margin-top:22px">${T[0]}</h1><p class="muted" style="margin-top:6px">${T[1]}</p>
+  <form data-form="${m}">
+  ${m === 'create' ? '<label for="u">Username</label><input id="u" name="username" autocomplete="username" required>' : ''}
+  ${m !== 'reset' ? `<label for="l">${m === 'signin' ? 'Email or username' : 'Email'}</label><input id="l" name="login" autocomplete="${m === 'signin' ? 'username' : 'email'}" required>` : ''}
+  ${m === 'signin' || m === 'create' || m === 'reset' ? `<label for="p">${m === 'reset' ? 'New password' : 'Password'}</label><input id="p" name="password" type="password" autocomplete="${m === 'signin' ? 'current-password' : 'new-password'}" required ${m === 'signin' ? '' : 'minlength="10"'}>` : ''}
+  ${m === 'signin' && S.otp ? '<label for="o">Two-factor code</label><input id="o" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>' : ''}
+  <p class="small ${S.msgBad ? 'err' : 'good'}" role="status" style="margin-top:12px;min-height:20px">${esc(S.msg)}</p>
+  <button class="pri" style="width:100%;margin-top:8px">${T[2]}</button></form>
+  <div class="row sp" style="margin-top:10px">
+   ${m === 'signin' ? '<button class="link" data-act="auth" data-to="create">Create account</button><button class="link" data-act="auth" data-to="forgot">Forgot password?</button>' : '<button class="link" data-act="auth" data-to="signin">Back to sign in</button>'}
+  </div></div></main>`;
+}
+async function authSubmit(m, f) {
+  const v = Object.fromEntries(new FormData(f));
+  S.msg = ''; S.msgBad = true;
+  try {
+    if (m === 'signin' || m === 'create') {
+      const r = m === 'create' ? await api('/api/auth/register', 'POST', { username: v.username, email: v.login, password: v.password })
+        : await api('/api/auth/login', 'POST', { login: v.login, password: v.password, otp: v.otp });
+      store.set({ accessToken: r.accessToken, refreshToken: r.refreshToken }); S.otp = false; return boot();
+    }
+    if (m === 'forgot') { S.msg = (await api('/api/auth/forgot', 'POST', { email: v.login })).note; S.msgBad = false; }
+    if (m === 'reset') { await api('/api/auth/reset', 'POST', { token: S.token, newPassword: v.password }); history.replaceState(null, '', '/'); S.auth = 'signin'; S.msg = 'Password updated. Sign in with the new one.'; S.msgBad = false; }
+  } catch (e) { if (e.data && e.data.otpRequired) { S.otp = true; S.msg = e.message; } else S.msg = e.message; }
+  render();
+}
+
+/* ---------------- dashboard shell ---------------- */
+const NAV = [['overview', 'Overview'], ['projects', 'Projects'], ['snippets', 'Snippets'], ['hooks', 'Webhooks'], ['keys', 'API keys'], ['tools', 'Tools'], ['security', 'Security']];
+function shell(body) {
+  return `<div class="app"><nav class="side" aria-label="Main"><div class="brand" style="padding:6px 10px 14px">${logo}ULTRA TECH</div>
+  ${NAV.map(([k, n]) => `<button data-act="nav" data-to="${k}" class="${S.view === k ? 'on' : ''}" ${S.view === k ? 'aria-current="page"' : ''}>${n}</button>`).join('')}
+  <div style="margin-top:auto" class="stack">${themeBtn()}<button class="sm" data-act="logout">Sign out</button></div></nav>
+  <main class="main stack" id="main">${body}</main></div>`;
+}
+const loading = '<p class="muted">Loading…</p>';
+
+const VIEWS = {
+  async overview() {
+    const [s, me] = await Promise.all([api('/api/stats'), api('/api/me')]);
+    S.user = me.user;
+    const st = (n, l) => `<div class="card stat"><b>${n}</b><span class="muted">${l}</span></div>`;
+    return `<div><h1>Hi, ${esc(S.user.username)}.</h1><p class="muted">Your Ultra Tech workspace.</p></div>
+    ${S.user.emailVerified ? '' : '<div class="card row sp"><span>Your email is not verified yet.</span><button class="sm" data-act="resend">Resend verification email</button></div>'}
+    <div class="grid">${st(s.projects, 'Projects')}${st(s.tasks.open, 'Open tasks')}${st(s.tasks.overdue, 'Overdue')}${st(s.tasks.done, 'Done')}${st(s.snippets, 'Snippets')}${st(s.secrets, 'Secrets')}${st(s.bins, 'Webhook bins')}${st(s.apiKeys, 'API keys')}</div>`;
+  },
+
+  async projects() {
+    if (S.project) return projectDetail(S.project);
+    const { projects } = await api('/api/projects');
+    return `<h1>Projects</h1><form class="card row" data-form="newProject"><input name="name" placeholder="Project name" aria-label="Project name" required style="flex:2 1 200px"><input name="description" placeholder="Description (optional)" aria-label="Description" style="flex:3 1 240px"><button class="pri">Add project</button></form>
+    <div class="stack">${projects.map((p) => `<div class="card row sp"><div><h3>${esc(p.name)}</h3><p class="muted small">${esc(p.description)} · ${p.done}/${p.tasks} tasks done</p></div><button data-act="openProject" data-id="${p.id}">Open</button></div>`).join('') || '<p class="muted">No projects yet. Add your first one above.</p>'}</div>`;
+  },
+
+  async snippets() {
+    const q = S.q || '';
+    const { snippets } = await api('/api/snippets?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
+    return `<h1>Snippets</h1>
+    <form class="card" data-form="newSnippet"><div class="row"><input name="title" placeholder="Title" aria-label="Title" required style="flex:2 1 200px"><input name="lang" placeholder="Language (js, py…)" aria-label="Language" style="flex:1 1 120px"><input name="tags" placeholder="Tags, comma separated" aria-label="Tags" style="flex:2 1 160px"></div>
+    <label for="sc">Code</label><textarea id="sc" name="code" required></textarea><button class="pri" style="margin-top:10px">Save snippet</button></form>
+    <form class="row" data-form="searchSnippets"><input name="q" value="${esc(q)}" placeholder="Search snippets" aria-label="Search snippets" style="flex:1 1 240px"><button>Search</button></form>
+    <div class="stack">${snippets.map((s) => `<div class="card"><div class="row sp"><div><h3>${esc(s.title)}</h3><span class="tag">${esc(s.lang)}</span>${s.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+      <div class="row"><button class="sm" data-act="copySnip" data-id="${s.id}">Copy</button><button class="sm danger" data-act="delSnip" data-id="${s.id}">Delete</button></div></div><pre>${esc(s.code)}</pre></div>`).join('') || '<p class="muted">No snippets found.</p>'}</div>`;
+  },
+
+  async hooks() {
+    const [b, w] = await Promise.all([api('/api/bins'), api('/api/webhooks')]);
+    return `<h1>Webhooks</h1>
+    <section class="stack"><h2>Request bins</h2><p class="muted small">A bin gives you a public URL that records every request sent to it. Point a provider such as Stripe or GitHub at it while you build.</p>
+    <form class="card row" data-form="newBin"><input name="name" placeholder="Bin name" aria-label="Bin name" required style="flex:1 1 220px"><button class="pri">Create bin</button></form>
+    ${b.bins.map((x) => `<div class="card"><div class="row sp"><div><h3>${esc(x.name)}</h3><p class="k muted">${esc(x.url)}</p><p class="small muted">${x.requests} requests</p></div>
+      <div class="row"><button class="sm" data-act="copyText" data-text="${esc(x.url)}">Copy URL</button><button class="sm" data-act="viewBin" data-id="${x.id}">View requests</button><button class="sm danger" data-act="delBin" data-id="${x.id}">Delete</button></div></div><div id="bin-${x.id}"></div></div>`).join('')}</section>
+    <section class="stack"><h2>Outgoing webhooks</h2><p class="muted small">Ultra Tech sends a signed JSON POST to your URL when events happen: project.created, project.deleted, task.created, task.status_changed.</p>
+    <form class="card row" data-form="newHook"><input name="url" type="url" placeholder="https://example.com/webhook" aria-label="Webhook URL" required style="flex:1 1 260px"><button class="pri">Add webhook</button></form>
+    ${w.webhooks.map((x) => `<div class="card row sp"><div><p class="k">${esc(x.url)}</p><p class="small muted">${esc(x.events)} · ${x.active ? 'active' : 'paused'} · last status ${x.lastStatus ?? 'none'}</p></div>
+      <div class="row"><button class="sm" data-act="toggleHook" data-id="${x.id}" data-on="${x.active ? 0 : 1}">${x.active ? 'Pause' : 'Resume'}</button><button class="sm danger" data-act="delHook" data-id="${x.id}">Delete</button></div></div>`).join('')}</section>`;
+  },
+
+  async keys() {
+    const { keys } = await api('/api/keys');
+    return `<h1>API keys</h1><p class="muted">Send a key as <code>X-API-Key</code> to use the API from scripts and CI. A key is shown once, when you create it.</p>
+    <form class="card row" data-form="newKey"><input name="name" placeholder="Key name, e.g. GitHub Actions" aria-label="Key name" required style="flex:1 1 240px"><button class="pri">Create key</button></form><div id="newkey"></div>
+    <div class="stack">${keys.map((k) => `<div class="card row sp"><div><h3>${esc(k.name)}</h3><p class="small muted k">${esc(k.prefix)}… · last used ${k.lastUsed ? esc(fmt(k.lastUsed)) : 'never'}</p></div><button class="sm danger" data-act="delKey" data-id="${k.id}">Revoke</button></div>`).join('') || '<p class="muted">No keys yet.</p>'}</div>`;
+  },
+
+  async tools() {
+    const t = S.tool || 'hash';
+    const opts = [['hash', 'Hash (SHA-256)'], ['base64e', 'Base64 encode'], ['base64d', 'Base64 decode'], ['jwt', 'Decode JWT'], ['json', 'Format JSON'], ['url', 'Parse URL'], ['uuid', 'UUID v4'], ['password', 'Password generator'], ['time', 'Timestamp converter']];
+    return `<h1>Developer tools</h1><form class="card" data-form="tool"><label for="tl">Tool</label><select id="tl" name="tool" data-act="pickTool">${opts.map(([k, n]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    ${['uuid', 'password'].includes(t) ? '' : `<label for="ti">Input${t === 'time' ? ' (blank = now; unix seconds or a date)' : ''}</label><textarea id="ti" name="input"></textarea>`}
+    <button class="pri" style="margin-top:12px">Run</button></form><div id="toolout"></div>`;
+  },
+
+  async security() {
+    const [me, ss, au] = await Promise.all([api('/api/me'), api('/api/me/sessions'), api('/api/me/audit?limit=15')]);
+    S.user = me.user;
+    return `<h1>Security</h1>
+    <section class="card stack"><h2>Two-factor authentication</h2>
+    ${S.user.totpEnabled ? `<p class="good">Enabled.</p><form data-form="disable2fa"><label for="d1">Password</label><input id="d1" name="password" type="password" required><label for="d2">Authenticator code</label><input id="d2" name="code" inputmode="numeric" maxlength="6" required><button class="danger" style="margin-top:10px">Turn off</button></form>`
+      : S.setup ? `<p>Add this key to an authenticator app (Google Authenticator, 1Password, Authy), then enter the 6-digit code.</p><p class="k">${esc(S.setup.secret)}</p><p class="small muted k">${esc(S.setup.otpauthUrl)}</p>
+        <form data-form="enable2fa"><label for="e1">Code</label><input id="e1" name="code" inputmode="numeric" maxlength="6" required><button class="pri" style="margin-top:10px">Confirm and enable</button></form>`
+      : '<p class="muted">Add a second step to sign-in using an authenticator app.</p><button class="pri" data-act="setup2fa" style="align-self:start">Set up</button>'}</section>
+    <section class="card stack"><h2>Email</h2><p>${esc(S.user.email)} · ${S.user.emailVerified ? '<span class="good">verified</span>' : '<span class="err">not verified</span>'}</p>${S.user.emailVerified ? '' : '<button class="sm" data-act="resend" style="align-self:start">Resend verification email</button>'}</section>
+    <section class="card"><h2>Change password</h2><form data-form="changePw"><label for="c1">Current password</label><input id="c1" name="currentPassword" type="password" autocomplete="current-password" required><label for="c2">New password</label><input id="c2" name="newPassword" type="password" autocomplete="new-password" minlength="10" required><button class="pri" style="margin-top:10px">Update password</button></form><p class="small muted" style="margin-top:8px">This signs you out on every device.</p></section>
+    <section class="card stack"><h2>Active sessions</h2>${ss.sessions.map((x) => `<div class="row sp item"><span class="small">${esc((x.ua || 'Unknown device').slice(0, 70))}<br><span class="muted">since ${esc(fmt(x.createdAt))}</span></span><button class="sm danger" data-act="killSession" data-id="${x.id}">Revoke</button></div>`).join('')}</section>
+    <section class="card stack"><h2>Recent activity</h2>${au.events.map((e) => `<p class="small"><b>${esc(e.action)}</b> <span class="muted">${esc(fmt(e.createdAt))}${e.ip ? ' · ' + esc(e.ip) : ''}</span></p>`).join('')}</section>
+    <section class="card stack"><h2>Delete account</h2><p class="muted small">Removes your account and everything in it. This cannot be undone.</p><form data-form="delAccount" class="row"><input name="password" type="password" placeholder="Your password" aria-label="Password" required style="flex:1 1 200px"><button class="danger">Delete my account</button></form></section>`;
+  },
+};
+
+async function projectDetail(id) {
+  const [{ project }, { tasks }, { secrets }] = await Promise.all([api('/api/projects/' + id), api(`/api/projects/${id}/tasks`), api(`/api/projects/${id}/secrets`)]);
+  const next = { todo: ['doing', 'Start'], doing: ['done', 'Finish'], done: ['todo', 'Reopen'] };
+  const col = (s, name) => `<div class="stack"><h3>${name} (${tasks.filter((t) => t.status === s).length})</h3>${tasks.filter((t) => t.status === s).map((t) => `<div class="item"><p>${esc(t.title)}</p><p class="small muted">Priority ${t.priority}${t.due ? ' · due ' + esc(new Date(t.due).toLocaleDateString()) : ''}</p>
+    <div class="row" style="margin-top:8px"><button class="sm" data-act="moveTask" data-id="${t.id}" data-to="${next[s][0]}">${next[s][1]}</button><button class="sm danger" data-act="delTask" data-id="${t.id}">Delete</button></div></div>`).join('')}</div>`;
+  return `<div class="row sp"><div><button class="link" data-act="backProjects">← All projects</button><h1>${esc(project.name)}</h1><p class="muted">${esc(project.description)}</p></div><button class="danger sm" data-act="delProject" data-id="${project.id}">Delete project</button></div>
+  <form class="card row" data-form="newTask"><input name="title" placeholder="New task" aria-label="Task title" required style="flex:3 1 220px"><select name="priority" aria-label="Priority" style="flex:1 1 130px"><option value="1">High</option><option value="2" selected>Normal</option><option value="3">Low</option></select><input name="due" type="date" aria-label="Due date" style="flex:1 1 150px"><button class="pri">Add task</button></form>
+  <div class="cols">${col('todo', 'To do')}${col('doing', 'In progress')}${col('done', 'Done')}</div>
+  <section class="card stack"><div class="row sp"><h2>Secrets</h2><button class="sm" data-act="exportEnv" data-id="${project.id}">Download .env</button></div><p class="muted small">Values are encrypted at rest. Reading one is recorded in your activity log.</p>
+  <form class="row" data-form="newSecret"><input name="name" placeholder="DATABASE_URL" aria-label="Secret name" required style="flex:1 1 180px"><input name="value" type="password" placeholder="Value" aria-label="Secret value" required style="flex:2 1 220px"><button class="pri">Save</button></form>
+  ${secrets.map((x) => `<div class="item row sp"><div><b class="k">${esc(x.name)}</b><span class="small muted" id="sv-${esc(x.name)}"> ••••••••</span></div><div class="row"><button class="sm" data-act="revealSecret" data-name="${esc(x.name)}">Reveal</button><button class="sm danger" data-act="delSecret" data-name="${esc(x.name)}">Delete</button></div></div>`).join('')}</section>`;
+}
+
+/* ---------------- actions ---------------- */
+const A = {
+  theme() { const l = document.documentElement.classList.toggle('light'); try { localStorage.setItem('ut-theme', l ? 'light' : 'dark'); } catch {} render(); },
+  auth(e) { S.auth = e.dataset.to; S.msg = ''; S.otp = false; render(); },
+  nav(e) { S.view = e.dataset.to; S.project = null; render(); },
+  async logout() { const t = store.get(); try { await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: t && t.refreshToken }) }); } catch {} store.set(null); S.user = null; S.auth = 'signin'; render(); },
+  openProject(e) { S.project = Number(e.dataset.id); render(); },
+  backProjects() { S.project = null; render(); },
+  async delProject(e) { if (!confirm('Delete this project, its tasks and secrets?')) return; await api('/api/projects/' + e.dataset.id, 'DELETE'); S.project = null; render(); },
+  async moveTask(e) { await api('/api/tasks/' + e.dataset.id, 'PATCH', { status: e.dataset.to }); render(); },
+  async delTask(e) { await api('/api/tasks/' + e.dataset.id, 'DELETE'); render(); },
+  async revealSecret(e) { const r = await api(`/api/projects/${S.project}/secrets/${e.dataset.name}`); const el = document.getElementById('sv-' + e.dataset.name); if (el) { el.textContent = ' ' + r.value; setTimeout(() => { if (el) el.textContent = ' ••••••••'; }, 8000); } },
+  async delSecret(e) { if (confirm('Delete ' + e.dataset.name + '?')) { await api(`/api/projects/${S.project}/secrets/${e.dataset.name}`, 'DELETE'); render(); } },
+  async exportEnv(e) { const t = await api(`/api/projects/${e.dataset.id}/secrets.env`, 'GET', null, true); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = '.env'; a.click(); URL.revokeObjectURL(a.href); },
+  async copySnip(e) { const { snippet } = await api('/api/snippets/' + e.dataset.id); copy(snippet.code); },
+  async delSnip(e) { if (confirm('Delete this snippet?')) { await api('/api/snippets/' + e.dataset.id, 'DELETE'); render(); } },
+  copyText(e) { copy(e.dataset.text); },
+  async viewBin(e) {
+    const { requests } = await api(`/api/bins/${e.dataset.id}/requests?limit=20`);
+    $('#bin-' + e.dataset.id).innerHTML = requests.map((r) => `<div class="item" style="margin-top:8px"><p class="small"><b>${esc(r.method)}</b> ${esc(r.path)} <span class="muted">${esc(fmt(r.createdAt))} · ${esc(r.ip)}</span></p><pre>${esc(r.body || '(empty body)')}</pre></div>`).join('') || '<p class="muted small" style="margin-top:8px">Nothing received yet.</p>';
+  },
+  async delBin(e) { if (confirm('Delete this bin and its history?')) { await api('/api/bins/' + e.dataset.id, 'DELETE'); render(); } },
+  async toggleHook(e) { await api('/api/webhooks/' + e.dataset.id, 'PATCH', { active: e.dataset.on === '1' }); render(); },
+  async delHook(e) { await api('/api/webhooks/' + e.dataset.id, 'DELETE'); render(); },
+  async delKey(e) { if (confirm('Revoke this key? Anything using it stops working.')) { await api('/api/keys/' + e.dataset.id, 'DELETE'); render(); } },
+  async resend() { await api('/api/auth/resend-verification', 'POST', {}); toast('Verification email sent'); },
+  async setup2fa() { S.setup = await api('/api/me/2fa/setup', 'POST', {}); render(); },
+  async killSession(e) { await api('/api/me/sessions/' + e.dataset.id, 'DELETE'); render(); },
+  pickTool(e) { S.tool = e.value; render(); },
+};
+
+const FORMS = {
+  signin: (f) => authSubmit('signin', f), create: (f) => authSubmit('create', f), forgot: (f) => authSubmit('forgot', f), reset: (f) => authSubmit('reset', f),
+  async newProject(f, v) { await api('/api/projects', 'POST', { name: v.name, description: v.description || undefined }); render(); },
+  async newTask(f, v) { await api(`/api/projects/${S.project}/tasks`, 'POST', { title: v.title, priority: Number(v.priority), due: v.due || undefined }); render(); },
+  async newSecret(f, v) { await api(`/api/projects/${S.project}/secrets/${encodeURIComponent(v.name.trim())}`, 'PUT', { value: v.value }); render(); },
+  async newSnippet(f, v) { await api('/api/snippets', 'POST', { title: v.title, lang: v.lang || undefined, code: v.code, tags: (v.tags || '').split(',').map((x) => x.trim()).filter(Boolean) }); render(); },
+  searchSnippets(f, v) { S.q = v.q; render(); },
+  async newBin(f, v) { await api('/api/bins', 'POST', { name: v.name }); render(); },
+  async newHook(f, v) { const r = await api('/api/webhooks', 'POST', { url: v.url }); alert('Signing secret (shown once):\n\n' + r.secret + '\n\nVerify deliveries with the X-UltraTech-Signature header.'); render(); },
+  async newKey(f, v) { const r = await api('/api/keys', 'POST', { name: v.name }); await render(); $('#newkey').innerHTML = `<div class="card"><p class="good">Copy your key now. It will not be shown again.</p><p class="k" style="margin:8px 0">${esc(r.key)}</p><button class="sm" data-act="copyText" data-text="${esc(r.key)}">Copy key</button></div>`; },
+  async enable2fa(f, v) { await api('/api/me/2fa/enable', 'POST', { code: v.code }); S.setup = null; toast('Two-factor enabled'); render(); },
+  async disable2fa(f, v) { await api('/api/me/2fa/disable', 'POST', { password: v.password, code: v.code }); toast('Two-factor turned off'); render(); },
+  async changePw(f, v) { await api('/api/me/password', 'POST', v); store.set(null); S.user = null; S.auth = 'signin'; S.msg = 'Password changed. Sign in again.'; S.msgBad = false; render(); },
+  async delAccount(f, v) { if (!confirm('Really delete your account?')) return; await api('/api/me', 'DELETE', { password: v.password }); store.set(null); S.user = null; S.auth = 'create'; render(); },
+  async tool(f, v) {
+    const t = S.tool || 'hash', i = v.input || '';
+    const call = { hash: () => api('/api/tools/hash', 'POST', { input: i }), base64e: () => api('/api/tools/base64', 'POST', { input: i }), base64d: () => api('/api/tools/base64', 'POST', { input: i, mode: 'decode' }),
+      jwt: () => api('/api/tools/jwt-decode', 'POST', { token: i.trim() }), json: () => api('/api/tools/json', 'POST', { input: i }), url: () => api('/api/tools/url', 'POST', { input: i.trim() }),
+      uuid: () => api('/api/tools/uuid?count=5'), password: () => api('/api/tools/password?length=24'), time: () => api('/api/tools/time' + (i.trim() ? '?value=' + encodeURIComponent(i.trim()) : '')) }[t];
+    const r = await call(); $('#toolout').innerHTML = `<div class="card"><pre>${esc(typeof r.pretty === 'string' && r.valid ? r.pretty : JSON.stringify(r, null, 2))}</pre></div>`;
+  },
+};
+
+document.addEventListener('click', async (ev) => {
+  const el = ev.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT') return;
+  try { await A[el.dataset.act](el); } catch (e) { toast(e.message, true); }
+});
+document.addEventListener('change', async (ev) => { const el = ev.target.closest('select[data-act]'); if (el) { try { await A[el.dataset.act](el); } catch (e) { toast(e.message, true); } } });
+document.addEventListener('submit', async (ev) => {
+  const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault();
+  const v = Object.fromEntries(new FormData(f));
+  try { await FORMS[f.dataset.form](f, v); } catch (e) { toast(e.message, true); }
+});
+
+async function render() {
+  const root = $('#root');
+  if (!S.user) { root.innerHTML = authView(); return; }
+  root.innerHTML = shell(loading);
+  try { const html = await VIEWS[S.view](); $('#main').innerHTML = html; } catch (e) { if (S.user) $('#main').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+async function boot() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('verify')) { try { await api('/api/auth/verify', 'POST', { token: q.get('verify') }); S.msg = 'Email verified. You can sign in.'; S.msgBad = false; } catch (e) { S.msg = e.message; S.msgBad = true; } history.replaceState(null, '', '/'); }
+  if (q.get('reset')) { S.token = q.get('reset'); S.auth = 'reset'; }
+  if (store.get()) { try { S.user = (await api('/api/me')).user; } catch { S.user = null; } }
+  render();
+}
+boot();
+</script>
+</body>
+</html>
