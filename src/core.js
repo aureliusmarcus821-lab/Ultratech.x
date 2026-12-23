@@ -3,7 +3,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
 
 // ---------- config ----------
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
@@ -41,9 +40,20 @@ class HttpError extends Error {
 const bad = (m, e) => new HttpError(400, m, e);
 
 // ---------- database ----------
-const db = new DatabaseSync(process.env.DB_PATH || path.join(DATA_DIR, 'ultratech.db'));
+// Turso (cloud, survives restarts) when TURSO_DATABASE_URL is set; otherwise a local SQLite file.
+const tursoUrl = process.env.TURSO_DATABASE_URL;
+let db;
+if (tursoUrl) {
+  const Database = require('libsql'); // same prepare/get/all/run/exec style as node:sqlite
+  db = new Database(tursoUrl, { authToken: process.env.TURSO_AUTH_TOKEN });
+  console.log('[db] using Turso');
+} else {
+  const { DatabaseSync } = require('node:sqlite');
+  db = new DatabaseSync(process.env.DB_PATH || path.join(DATA_DIR, 'ultratech.db'));
+  db.exec('PRAGMA journal_mode = WAL;');
+  console.log('[db] using local file');
+}
 db.exec(`
-PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -96,6 +106,10 @@ CREATE INDEX IF NOT EXISTS idx_binreq ON bin_requests(bin_id, id);
 for (const col of ['email_verified INTEGER NOT NULL DEFAULT 0', 'totp_secret TEXT', 'totp_enabled INTEGER NOT NULL DEFAULT 0']) {
   try { db.exec(`ALTER TABLE users ADD COLUMN ${col}`); } catch { /* already there */ }
 }
+
+// Deleting a user or project relies on ON DELETE CASCADE, so report whether it is on.
+const fk = db.prepare('PRAGMA foreign_keys').get();
+console.log('[db] foreign_keys =', fk ? fk.foreign_keys : 'unknown');
 
 // ---------- crypto helpers ----------
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
