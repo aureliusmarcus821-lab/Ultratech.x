@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const c = require('./src/core');
 require('./src/routes');
-
+require('./src/monitor');
 const PUBLIC = path.join(__dirname, 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
